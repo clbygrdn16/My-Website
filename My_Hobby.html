@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Disc Golf Page</title>
+  <script type="module" src="https://public.tableau.com/javascripts/api/tableau.embedding.3.latest.min.js"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-light" id="mainNav">
+            <div class="container px-4 px-lg-5">
+                <a class="navbar-brand" href="index.html">My Website</a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarResponsive" aria-controls="navbarResponsive" aria-expanded="false" aria-label="Toggle navigation">
+                    Menu
+                    <i class="fas fa-bars"></i>
+                </button>
+                <div class="collapse navbar-collapse" id="navbarResponsive">
+                    <ul class="navbar-nav ms-auto py-4 py-lg-0">
+                        <li class="nav-item"><a class="nav-link px-lg-3 py-3 py-lg-4" href="index.html">Home</a></li>
+                        <li class="nav-item"><a class="nav-link px-lg-3 py-3 py-lg-4" href="education.html">Education</a></li>
+                        <li class="nav-item"><a class="nav-link px-lg-3 py-3 py-lg-4" href="experience.html">Experience</a></li>
+                        <li class="nav-item"><a class="nav-link px-lg-3 py-3 py-lg-4" href="Skills.html">Skills</a></li>
+                        <li class="nav-item"><a class="nav-link px-lg-3 py-3 py-lg-4" href="My_Hobby.html">My Hobby</a></li>
+                        <li class="nav-item"><a class="nav-link px-lg-3 py-3 py-lg-4" href="contact.html">Contact</a></li>
+                        <li><a href="game.html">Play my disc golf game!</a></li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+    
+  <div class="header">
+    <h1>Disc Golf: My Favorite Hobby</h1>
+    <p>By Colby Gordon, Pratt, Kansas</p>
+    <a href="#video">Jump to the video </a> 
+  </div>
+
+  <div class="content">
+    <h2>Why I Love Disc Golf</h2>
+    <p>Disc golf is very similar to regular golf, but instead of hitting a little ball into a whole with clubs, you throw discs into a basket with metal chains. Me and my brother love playing this sport together, and we often get other family members and friends to come with us.</p>
+    <img src="css/1860068244180760841-1.jpg" alt="Me alongside my older brother and cousin" width="500">
+
+    <h2>Types of Discs</h2>
+    <ol>
+      <li>Drivers (my personal favorites)
+        <ul>
+          <li>Distance driver: fastest, longest throws</li>
+          <li>Fairway driver: more control</li>
+        </ul>
+      </li>
+      <li>Midranges
+        <ul>
+          <li>Good for accuracy and approach shots</li>
+          <li>Easier to throw straight</li>
+        </ul>
+      </li>
+      <li>Putters
+        <ul>
+          <li>Used near the basket</li>
+          <li>Also used for short, precise throws</li>
+        </ul>
+      </li>
+    </ol>
+  </div>
+
+  <div class="content">
+    <h2 id="video">Watch: Disc Golf in Action</h2>
+      <h3>Here is a video of the current best Disc Golf player in the world: Gannon Bur</h3>
+    <!-- VIDEO_ID -->
+    <iframe width="560" height="315"
+  src="https://www.youtube.com/embed/3vJewenIxZ4"
+  title="Disc golf video"
+  referrerpolicy="strict-origin-when-cross-origin"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowfullscreen></iframe>
+  </div>
+
+  <div class="content">
+    <h2>Disc Golf Data</h2>
+      <h3>Disc golf score is always kept on scoresheets such as this one.</h3>
+    <!-- Tableau Public view URL -->
+    <tableau-viz id="tableauViz"
+    src="https://public.tableau.com/views/DG_v1_15949119938930/Dashboard1"
+    toolbar="bottom" hide-tabs></tableau-viz>
+  </div>
+
+  <div class="footer">
+    <p>&copy; 2026 Colby Gordon</p>
+  </div>
+
+</body>
+</html>

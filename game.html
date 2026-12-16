@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Disc Golf Quest</title>
+<style>
+  body { margin: 0; background: #1b4332; color: #f1faee; font-family: Verdana, Geneva, sans-serif; text-align: center; }
+  h1 { font-family: Georgia, serif; color: #ffd166; margin: 15px 0 5px; }
+  a { color: #8ecae6; }
+  #wrap { max-width: 820px; margin: 0 auto; padding: 10px; }
+  #hud { display: flex; justify-content: space-between; flex-wrap: wrap; background: #081c15; padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; font-size: 14px; }
+  canvas { width: 100%; max-width: 800px; border: 3px solid #ffd166; border-radius: 8px; background: #52b788; touch-action: none; cursor: crosshair; }
+  button { background: #2d6a4f; color: #f1faee; border: 2px solid #ffd166; border-radius: 6px; padding: 8px 14px; margin: 4px; font-family: inherit; font-size: 14px; cursor: pointer; }
+  button.active { background: #ffd166; color: #081c15; font-weight: bold; }
+  #msg { min-height: 28px; font-size: 18px; color: #ffd166; margin: 8px 0; }
+  .help { font-size: 13px; opacity: .85; }
+  #next { display: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>Disc Golf Quest</h1>
+  <p><a href="My_Hobby.html">&larr; Back to my disc golf page</a></p>
+
+  <div id="hud">
+    <span id="holeInfo">Hole 1/9</span>
+    <span id="parInfo">Par 3</span>
+    <span id="strokeInfo">Throws: 0</span>
+    <span id="totalInfo">Total: 0</span>
+    <span id="windInfo">Wind: 0 mph</span>
+  </div>
+
+  <canvas id="game" width="800" height="500"></canvas>
+  <div id="msg">Click the course to start your power meter, then click again to throw!</div>
+
+  <div>
+    <button id="b1" class="active">1 Driver</button>
+    <button id="b2">2 Midrange</button>
+    <button id="b3">3 Putter</button>
+    <button id="bf">Backhand</button>
+    <button id="next">Next Hole &rarr;</button>
+  </div>
+  <p class="help">Aim with the mouse. Click (or press Space) to start the power meter and again to throw.
+  Keys 1-3 pick a disc and F flips backhand/forehand. Backhand discs turn right then fade left, and forehand does the opposite.
+  Trees stop your disc, and water or out of bounds adds a penalty throw.</p>
+  <p id="best" class="help"></p>
+</div>
+
+<script>
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height, HOLES = 9, N = 60;
+const discs = [
+  { name: 'Driver',   dist: 430, turn: 0.30, fade: 0.38, wind: 1.0, color: '#e63946' },
+  { name: 'Midrange', dist: 300, turn: 0.12, fade: 0.22, wind: 0.8, color: '#4cc9f0' },
+  { name: 'Putter',   dist: 170, turn: 0.03, fade: 0.08, wind: 0.5, color: '#ffd166' }
+];
+let discIdx = 0, forehand = false;
+let hole = 0, total = 0, scores = [];
+let course, lie, strokes, par, wind;
+let state = 'aim';
+let mouse = { x: 400, y: 250 }, power = 0, powerDir = 1;
+let path = [], pathI = 0, result = null;
+let msgTimer = null;
+
+function rand(a, b) { return a + Math.random() * (b - a); }
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function say(t) { document.getElementById('msg').textContent = t; }
+
+function beep(freq, len) {
+  try {
+    const ac = beep.ac || (beep.ac = new (window.AudioContext || window.webkitAudioContext)());
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = freq; o.connect(g); g.connect(ac.destination);
+    g.gain.setValueAtTime(0.08, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + len);
+    o.start(); o.stop(ac.currentTime + len);
+  } catch (e) {}
+}
+
+function newHole() {
+  const tee = { x: 55, y: rand(150, 350) };
+  const basket = { x: rand(430, 750), y: rand(60, 440) };
+  const trees = [], ponds = [];
+  const nTrees = 5 + hole;
+  for (let i = 0; i < nTrees; i++) {
+    for (let tries = 0; tries < 30; tries++) {
+      const t = { x: rand(120, 760), y: rand(30, 470), r: rand(13, 20) };
+      if (dist(t, tee) > 70 && dist(t, basket) > 45) { trees.push(t); break; }
+    }
+  }
+  const nPonds = 1 + Math.floor(hole / 4);
+  for (let i = 0; i < nPonds; i++) {
+    for (let tries = 0; tries < 30; tries++) {
+      const p = { x: rand(200, 650), y: rand(60, 440), rx: rand(35, 70), ry: rand(25, 45) };
+      if (dist(p, tee) > 120 && dist(p, basket) > p.rx + 30) { ponds.push(p); break; }
+    }
+  }
+  course = { tee, basket, trees, ponds };
+  lie = { x: tee.x, y: tee.y };
+  const d = dist(tee, basket);
+  par = d < 260 ? 2 : d < 520 ? 3 : 4;
+  strokes = 0;
+  const wmag = rand(0, 1), wang = rand(0, Math.PI * 2);
+  wind = { x: Math.cos(wang) * wmag, y: Math.sin(wang) * wmag, mph: Math.round(wmag * 18) };
+  state = 'aim';
+  document.getElementById('next').style.display = 'none';
+  say('Hole ' + (hole + 1) + ': par ' + par + '. Aim and click to throw!');
+  updateHud();
+}
+
+function updateHud() {
+  document.getElementById('holeInfo').textContent = 'Hole ' + (hole + 1) + '/' + HOLES;
+  document.getElementById('parInfo').textContent = 'Par ' + par;
+  document.getElementById('strokeInfo').textContent = 'Throws: ' + strokes;
+  document.getElementById('totalInfo').textContent = 'Total: ' + total;
+  document.getElementById('windInfo').textContent = 'Wind: ' + wind.mph + ' mph';
+}
+
+function simulate(from, aim, pw, disc, fore, checkHits) {
+  const dir = fore ? -1 : 1;
+  const D = disc.dist * (0.15 + 0.85 * pw);
+  const turn = disc.turn * (0.5 + pw) * dir;
+  const fade = disc.fade * (1.2 - 0.5 * pw) * dir;
+  const pts = [{ x: from.x, y: from.y }];
+  let p = { x: from.x, y: from.y }, end = null;
+  for (let i = 1; i <= N; i++) {
+    const s = i / N;
+    const a = aim + turn * Math.sin(Math.PI * s) - fade * s * s * s;
+    p.x += Math.cos(a) * D / N + wind.x * 40 * disc.wind / N * s;
+    p.y += Math.sin(a) * D / N + wind.y * 40 * disc.wind / N * s;
+    pts.push({ x: p.x, y: p.y });
+    if (!checkHits) continue;
+    if (dist(p, course.basket) < 14 && s > 0.15) { end = { type: 'basket', i }; break; }
+    if (s > 0.06) {
+      for (const t of course.trees) {
+        if (dist(p, t) < t.r * 0.85) { end = { type: 'tree', i }; break; }
+      }
+      if (end) break;
+    }
+    if (p.x < 0 || p.x > W || p.y < 0 || p.y > H) { end = { type: 'oob', i }; break; }
+  }
+  if (checkHits && !end) {
+    const last = pts[pts.length - 1];
+    last.x += rand(-4, 4); last.y += rand(-4, 4);
+    if (dist(last, course.basket) < 16) end = { type: 'basket', i: N };
+    else if (course.ponds.some(q => ((last.x - q.x) / q.rx) ** 2 + ((last.y - q.y) / q.ry) ** 2 < 1)) end = { type: 'water', i: N };
+    else end = { type: 'land', i: N };
+  }
+  return { pts, end };
+}
+
+function currentAim() { return Math.atan2(mouse.y - lie.y, mouse.x - lie.x); }
+
+function action() {
+  if (state === 'aim') {
+    state = 'power'; power = 0; powerDir = 1; say('Click again to lock your power!');
+    beep(440, 0.08);
+  } else if (state === 'power') {
+    throwDisc();
+  }
+}
+
+function throwDisc() {
+  const disc = discs[discIdx];
+  const r = simulate(lie, currentAim(), Math.max(power, 0.08), disc, forehand, true);
+  path = r.pts.slice(0, r.end.i + 1);
+  result = r.end;
+  pathI = 0; strokes++;
+  state = 'flying';
+  say('Throwing...');
+  beep(300, 0.15);
+  updateHud();
+}
+
+function finishThrow() {
+  const endPt = path[path.length - 1];
+  if (result.type === 'basket') {
+    holeDone('Chains! In the basket!');
+    return;
+  }
+  if (result.type === 'water') { strokes++; say('Splash! In the water. +1 penalty, throw again from your last lie.'); beep(150, 0.3); }
+  else if (result.type === 'oob') { strokes++; say('Out of bounds! +1 penalty, throw again from your last lie.'); beep(150, 0.3); }
+  else if (result.type === 'tree') { lie = { x: endPt.x, y: endPt.y }; say('Thwack! Hit a tree and dropped.'); beep(200, 0.15); }
+  else { lie = { x: endPt.x, y: endPt.y }; say('Landed ' + Math.round(dist(lie, course.basket)) + ' ft from the basket.'); }
+  if (strokes >= 8) { holeDone('Pickup! That is the max of 8 throws.'); return; }
+  state = 'aim';
+  updateHud();
+}
+
+function holeDone(text) {
+  const diff = strokes - par;
+  let label = diff === 0 ? 'Par' : diff === -1 ? 'Birdie' : diff === -2 ? 'Eagle' : diff === 1 ? 'Bogey' : diff === 2 ? 'Double Bogey' : diff < -2 ? 'Amazing' : 'Ouch';
+  if (strokes === 1) label = 'ACE!';
+  scores.push(strokes);
+  total += diff;
+  state = 'done';
+  beep(660, 0.12); setTimeout(() => beep(880, 0.2), 130);
+  say(text + ' ' + strokes + ' throws, ' + label + '.');
+  updateHud();
+  const nb = document.getElementById('next');
+  nb.style.display = 'inline-block';
+  nb.textContent = hole === HOLES - 1 ? 'Finish Round' : 'Next Hole \u2192';
+}
+
+document.getElementById('next').onclick = () => {
+  if (hole === HOLES - 1) { endRound(); return; }
+  hole++; newHole();
+};
+
+function endRound() {
+  const sum = scores.reduce((a, b) => a + b, 0);
+  const prev = localStorage.getItem('dgqBest');
+  let note = '';
+  if (prev === null || total < Number(prev)) { localStorage.setItem('dgqBest', total); note = ' New best round!'; }
+  say('Round over: ' + sum + ' throws (' + (total > 0 ? '+' : '') + total + ' vs par).' + note);
+  state = 'over';
+  const nb = document.getElementById('next');
+  nb.textContent = 'Play Again';
+  nb.onclick = () => { hole = 0; total = 0; scores = []; nb.onclick = origNext; newHole(); showBest(); };
+}
+const origNext = document.getElementById('next').onclick;
+
+function showBest() {
+  const b = localStorage.getItem('dgqBest');
+  document.getElementById('best').textContent = b === null ? '' : 'Best round: ' + (b > 0 ? '+' : '') + b + ' vs par';
+}
+
+function setDisc(i) {
+  discIdx = i;
+  [1, 2, 3].forEach((n, k) => document.getElementById('b' + n).classList.toggle('active', k === i));
+}
+[0, 1, 2].forEach(i => document.getElementById('b' + (i + 1)).onclick = () => { if (state === 'aim') setDisc(i); });
+function toggleForehand() {
+  forehand = !forehand;
+  const bf = document.getElementById('bf');
+  bf.textContent = forehand ? 'Forehand' : 'Backhand';
+  bf.classList.toggle('active', forehand);
+}
+document.getElementById('bf').onclick = () => { if (state === 'aim') toggleForehand(); };
+
+cv.addEventListener('pointermove', e => {
+  const r = cv.getBoundingClientRect();
+  mouse.x = (e.clientX - r.left) * W / r.width;
+  mouse.y = (e.clientY - r.top) * H / r.height;
+});
+cv.addEventListener('pointerdown', e => {
+  const r = cv.getBoundingClientRect();
+  mouse.x = (e.clientX - r.left) * W / r.width;
+  mouse.y = (e.clientY - r.top) * H / r.height;
+  action();
+});
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); action(); }
+  if (state === 'aim') {
+    if (e.key === '1') setDisc(0);
+    if (e.key === '2') setDisc(1);
+    if (e.key === '3') setDisc(2);
+    if (e.key.toLowerCase() === 'f') toggleForehand();
+  }
+});
+
+function drawTree(t) {
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.arc(t.x + 4, t.y + 5, t.r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#1b4332';
+  ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#2d6a4f';
+  ctx.beginPath(); ctx.arc(t.x - 3, t.y - 3, t.r * 0.6, 0, 7); ctx.fill();
+}
+
+function drawBasket(b) {
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.arc(b.x + 3, b.y + 4, 13, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#ced4da'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(b.x, b.y, 12, 0, 7); ctx.stroke();
+  ctx.strokeStyle = '#adb5bd'; ctx.lineWidth = 1;
+  for (let a = 0; a < 6.28; a += 0.7) {
+    ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + Math.cos(a) * 12, b.y + Math.sin(a) * 12); ctx.stroke();
+  }
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, 7); ctx.fill();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#74c69d'); g.addColorStop(1, '#40916c');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 40; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(course.tee.x, course.tee.y); ctx.lineTo(course.basket.x, course.basket.y); ctx.stroke();
+
+  ctx.fillStyle = '#6c757d'; ctx.fillRect(course.tee.x - 22, course.tee.y - 12, 26, 24);
+
+  ctx.fillStyle = '#48cae4'; ctx.strokeStyle = '#0077b6'; ctx.lineWidth = 3;
+  course.ponds.forEach(p => { ctx.beginPath(); ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, 7); ctx.fill(); ctx.stroke(); });
+
+  drawBasket(course.basket);
+  course.trees.forEach(drawTree);
+
+  ctx.fillStyle = 'rgba(8,28,21,0.7)'; ctx.fillRect(W - 90, 8, 82, 50);
+  ctx.fillStyle = '#f1faee'; ctx.font = '12px Verdana'; ctx.fillText('WIND', W - 62, 24);
+  const wx = W - 49, wy = 40;
+  ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(wx - wind.x * 22, wy - wind.y * 12); ctx.lineTo(wx + wind.x * 22, wy + wind.y * 12); ctx.stroke();
+  ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(wx + wind.x * 22, wy + wind.y * 12, 4, 0, 7); ctx.fill();
+
+  const disc = discs[discIdx];
+  if (state === 'aim' || state === 'power') {
+    const aim = currentAim();
+    const pw = state === 'power' ? Math.max(power, 0.08) : 1;
+    const ghost = simulate(lie, aim, pw, disc, forehand, false).pts;
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ghost.forEach((p, i) => { if (i % 4 === 0) { ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, 7); ctx.fill(); } });
+  }
+
+  if (state === 'flying' && path.length) {
+    ctx.strokeStyle = disc.color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(path[0].x, path[0].y);
+    for (let i = 1; i <= Math.min(pathI, path.length - 1); i++) ctx.lineTo(path[i].x, path[i].y);
+    ctx.stroke();
+  }
+
+  let dp = lie;
+  if (state === 'flying') dp = path[Math.min(Math.floor(pathI), path.length - 1)];
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(dp.x + 2, dp.y + 4, 8, 4, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = disc.color; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(dp.x, dp.y, 8, state === 'flying' ? 4 + Math.abs(Math.sin(pathI / 3)) * 4 : 8, 0, 0, 7); ctx.fill(); ctx.stroke();
+
+  if (state === 'power') {
+    ctx.fillStyle = 'rgba(8,28,21,0.8)'; ctx.fillRect(20, H - 40, 220, 24);
+    ctx.fillStyle = power < 0.5 ? '#80ed99' : power < 0.85 ? '#ffd166' : '#e63946';
+    ctx.fillRect(22, H - 38, 216 * power, 20);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(20, H - 40, 220, 24);
+  }
+}
+
+function loop() {
+  if (state === 'power') {
+    power += 0.018 * powerDir;
+    if (power >= 1) { power = 1; powerDir = -1; }
+    if (power <= 0) { power = 0; powerDir = 1; }
+  }
+  if (state === 'flying') {
+    pathI += 1.2;
+    if (pathI >= path.length - 1) { pathI = path.length - 1; draw(); finishThrow(); }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+showBest();
+newHole();
+loop();
+</script>
+</body>
+</html>

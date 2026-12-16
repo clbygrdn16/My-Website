@@ -1,0 +1,13 @@
+    body { background-color: #1b4332; font-family: Verdana, Geneva, sans-serif; color: #f1faee; margin: 0; }
+    h1, h2 { font-family: Georgia, "Times New Roman", serif; color: #ffd166; }
+    a { color: #8ecae6; }
+    .header { text-align: center; padding: 30px 10px; background-color: #081c15; }
+    .content { max-width: 800px; margin: 20px auto; padding: 20px; background-color: #2d6a4f; border-radius: 10px; }
+    img, iframe { max-width: 100%; border: 3px solid #ffd166; }
+    tableau-viz {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1000 / 827;
+}
+    .footer { text-align: center; padding: 15px; background-color: #081c15; font-size: 0.9em; }
